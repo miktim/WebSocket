@@ -18,10 +18,10 @@ Overview:
 
   Class WebSocket - the creator of WebSocket servers and client-side connections;  
   Class WsServer - implements a WebSocket server for insecure or TLS connections;  
-  Interface WsServer.Handler - the server event handler inherits connection handler;
+  Interface WsServer.Handler - the server event handler extends WsConnection.Handler;
   Class WsConnection - implements a WebSocket connection on the server or client side;  
   Interface WsConnection.Handler - a connection event handler; 
-  Class WsMessage - streaming representation of the incoming WebSocket message; 
+  Class WsMessage - is a streaming representation of an incoming WebSocket message;
   Class WsParameters - WebSocket connection creation and execution time parameters;
   Class WsError - indicates serious WebSocket problem, contains the error cause;
   Class WsStatus - WebSocket connection status.
@@ -36,7 +36,7 @@ Overview:
     Constructors:
       WebSocket();
         - creates WebSocket instance
-      WebSocket(InetAddress intfAddr) throws SocketException;
+      WebSocket(InetAddress intfAddr);
         - creates WebSocket instance on specified interface;
         - throws WsError when interface does not exists 
 
@@ -59,6 +59,10 @@ Overview:
       InetAddress getInterfaceAddress();
         - returns WebSocket interface address or null
 
+    Server start note:
+      if you need to handle server events, use WsServer.Handler wich inherits
+      WsConnection.Handler (see below).
+
       WsServer startServer(int port, WsConnection.Handler handler, WsParameters wsp);
         - creates and starts insecure (cleartext) connections server.
         - port: the listening port number
@@ -68,19 +72,15 @@ Overview:
 
       WsServer startServer(int port, WsConnection.Handler handler)
         - creates and starts insecure connections server with default parameters;
-        - see above.
+        - parameters see above.
  
       WsServer startSecureServer(int port, WsConnection.Handler handler, WsParameters wsp) 
         - creates and starts TLS connections server;
-        - see above.
+        - parameters see above.
         
       WsServer startSecureServer(int port, WsConnection.Handler handler) 
         - creates and starts TLS connections server with default connection parameters;
-        - see above.
-
-    NOTE:
-      if you need to handle server events, use WsServer.Handler wich inherits
-      WsConnection.Handler (see below).
+        - parameters see above.
  
       WsConnection connect(String uri, WsConnection.Handler handler, WsParameters wsp);
         - creates and starts a client connection;
@@ -95,7 +95,7 @@ Overview:
 
       WsConnection connect(String uri, WsConnection.Handler handler) 
         - creates and starts a client connection with default parameters;
-        - see above.
+        - parameters see above.
 
       WsServer[] listServers();
         - lists active servers.
@@ -104,8 +104,8 @@ Overview:
       
       void closeAll(); 
       void closeAll(String closeReason);
-        - closes all active servers and connections with
-          status code 1001 (GOING_AWAY) and specified reason.
+        - method closes all active servers and connections with
+          status code 1001 (GOING_AWAY) and specified reason (default: "Shutdown").
         
 
   Class WsServer extends Thread:  
@@ -175,8 +175,8 @@ Overview:
         - status code 1006 (ABNORMAL_CLOSURE) close socket immediately
           without sending close frame;
         - a reason that is longer than 123 BYTES is truncated;
-        - the method blocks outgoing messages (sending methods throw IOException);
         - isOpen() returns false;
+        - the method blocks outgoing messages (sending methods throw IOException);
         - incoming messages are available until the closing handshake completed
           or closing timeout expires.
 
@@ -239,7 +239,7 @@ Overview:
 
       void onClose(WsConnection conn, WsStatus closeStatus);
         - called when the connection closing handshake completed
-          or closing timeout expires (WsParameters HandshakeSoTimeout)
+          or closing timeout expires (WsParameters.setHandshakeSoTimeout)
 
 
   Class WsMessage extends InputStream;
@@ -249,10 +249,10 @@ Overview:
       boolean isText();
         - returns true if WebSocket message is UTF-8 encoded text
       String asString();
-        - reads this stream as String;
+        - reads the rest of this stream as String;
         - throws WsError on any Exception.
       byte[] asByteArray();
-        - reads this stream as byte array;
+        - reads the rest of this stream as byte array;
         - throws WsError on any Exception.
       void close();
         - closes this stream. Further reading causes an IOException.
@@ -279,7 +279,7 @@ Overview:
       WsParameters setConnectionSoTimeout(int millis, boolean pingEnabled)
         - sets data exchange timeout;
         - if the timeout is exceeded and ping is disabled, 
-          the connection is closed with status code 1008 (POLICY_VIOLATION)
+          the connection is closed with status code 1001 (GOING_AWAY)
       int getConnectionSoTimeout();
         - default: 2000 milliseconds
       boolean isPingEnabled();

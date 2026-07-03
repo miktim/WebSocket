@@ -18,7 +18,7 @@ The latest JavaDoc is in the [./docs](./docs) folder and [online](https://miktim
 
 #### Example1: local echo server for TLS connections:  
 
-```  
+```java
 public class Example1 {
 
   static final int PORT = 8443; // listening port
@@ -47,19 +47,19 @@ public class Example1 {
 // echoing the message as an stream  
           conn.send(msg, msg.isText()); 
         } catch (IOException e) {
-// Do nothing. An error when reading/sending WsMessage means that 
+// an error when reading/sending WsMessage means that 
 // the connection is closed.
         }  
       }
       
       @Override
       public void onError(WsConnection conn, Throwable err) {
-
+// let's show the error in the connection closing event.
       }
 
       @Override
       public void onClose(WsConnection conn, WsStatus status) {
- // logs the connection closure and the error that occurred
+ // logs connection closure and error, if any.
         log(String.format("Connection %d closed. %s",
              conn.hashCode(), status.toString()));
       }
@@ -69,6 +69,7 @@ public class Example1 {
     try {
 // register your key store file      
       WebSocket.setKeyStore("./yourfile.jks", "password");
+// creates and starts a TLS connection server
       webSocket.startSecureServer(PORT, handler);
       log("Echo Server listening port: " + PORT);
     } catch (WsError err) {
@@ -80,7 +81,7 @@ public class Example1 {
 
 #### Example2: TLS connection to a public WebSocket echo server:  
 
-```
+```java
 public class Example2 {
 
   static String serverUri = "wss://echo.websocket.org";
@@ -97,6 +98,7 @@ public class Example2 {
       @Override
       public void onOpen(WsConnection conn, String subProtocol) {
         log(conn.getSSLSessionProtocol());
+// let's send a message and close the connection.
         conn.send("Hi, Server!");
         conn.close("Bye, Server!");
       }
@@ -113,7 +115,7 @@ public class Example2 {
       
       @Override
       public void onError(WsConnection conn, Throwable err) {
-// Do nothing. Log error in onClose method.      
+// let's log the error, if any, in the connection closing event.     
       }
 
       @Override
@@ -124,7 +126,7 @@ public class Example2 {
 
     WebSocket webSocket = new WebSocket();
     try {
-// use the default Java TrustStore for TLS connection   
+// creates a TLS connection using the default Java TrustStore
       webSocket.connect(serverUri, handler);
     } catch (WsError err) {
       log("Connection creation error: " + err.getCause());
