@@ -85,6 +85,40 @@ public final class WsConnection extends Thread {
         }
     }
 
+    /*
+        // allocate buffer from 1/4 to payloadBufferLength
+        byte[] getBuffer(byte[] buffer) {
+            if (buffer == null) {
+                buffer = EMPTY_PAYLOAD;
+            }
+            int mpbl = WsParameters.MIN_PAYLOAD_BUFFER_LENGTH;
+            int pbl = wsp.getPayloadBufferLength();
+            if (buffer.length >= pbl) {
+                return buffer;
+            }
+            if (buffer.length == 0) {
+                return new byte[(pbl / 4 > mpbl * 4) ? pbl / 4 : pbl];
+            }
+            return new byte[Math.min(pbl, buffer.length * 2)];
+        }
+     */
+    private final Object syncSend = new Object();
+
+    private void syncSend(InputStream is, boolean isText)
+            throws IOException {
+        synchronized (syncSend) {
+            int op = isText ? WsListener.OP_TEXT : WsListener.OP_BINARY;
+            byte[] payloadBuffer = new byte[wsp.payloadBufferLength];
+            int len = 0;
+            while ((len = WsIo.readFully(is, payloadBuffer, 0, payloadBuffer.length)) == payloadBuffer.length) {
+                WsIo.sendFrame(this, op, payloadBuffer, payloadBuffer.length);
+                op = WsListener.OP_CONTINUATION;
+            }
+// be sure to send the final frame even if eof is detected (payload length = 0)!            
+            WsIo.sendFrame(this, op | WsListener.OP_FINAL, payloadBuffer, len >= 0 ? len : 0); //
+        } // synchronized
+    }
+
     /**
      * Returns handshaked WebSocket subprotocol.
      *
@@ -109,7 +143,7 @@ public final class WsConnection extends Thread {
      *
      * @return true if so.
      */
-    public boolean isOpen() {
+    synchronized public boolean isOpen() {
         return status.code == WsStatus.IS_OPEN;// && isAlive();
     }
 
@@ -136,18 +170,19 @@ public final class WsConnection extends Thread {
     /**
      * Sets the secondary handler for this connection.
      * <br>
-     * Calls onClose in the old handler
-     * ({@link #isOpen()} returns true), then calls onOpen in the new handler.
+     * Calls onClose in the old handler ({@link #isOpen()} returns true), then
+     * calls onOpen in the new handler.
      *
      * @param newHandler new connectin handler.
      * @throws NullPointerException
-     * @throws IllegalStateException if the method is called outside of
-     * a connection handler, or the WebSocket is closed,
-     * or newHandler is equal to the current handler.
+     * @throws IllegalStateException if the method is called outside of a
+     * connection handler, or the WebSocket is closed, or newHandler is equal to
+     * the current handler.
      */
     public synchronized void setHandler(Handler newHandler) { //
-        if (status.code == WsStatus.IS_OPEN &&
-                !newHandler.equals(handler) && // also checks for a null
+        if (status.code == WsStatus.IS_OPEN
+                && !newHandler.equals(handler)
+                && // also checks for a null
                 Thread.currentThread().equals(this)) {
             callHandler(this, getStatus());
             handler = newHandler;
@@ -249,40 +284,6 @@ public final class WsConnection extends Thread {
         return null;
     }
 
-    /*
-        // allocate buffer from 1/4 to payloadBufferLength
-        byte[] getBuffer(byte[] buffer) {
-            if (buffer == null) {
-                buffer = EMPTY_PAYLOAD;
-            }
-            int mpbl = WsParameters.MIN_PAYLOAD_BUFFER_LENGTH;
-            int pbl = wsp.getPayloadBufferLength();
-            if (buffer.length >= pbl) {
-                return buffer;
-            }
-            if (buffer.length == 0) {
-                return new byte[(pbl / 4 > mpbl * 4) ? pbl / 4 : pbl];
-            }
-            return new byte[Math.min(pbl, buffer.length * 2)];
-        }
-     */
-    private final Object syncSend = new Object();
-
-    private void syncSend(InputStream is, boolean isText)
-            throws IOException {
-        synchronized (syncSend) {
-            int op = isText ? WsListener.OP_TEXT : WsListener.OP_BINARY;
-            byte[] payloadBuffer = new byte[wsp.payloadBufferLength];
-            int len = 0;
-            while ((len = WsIo.readFully(is, payloadBuffer, 0, payloadBuffer.length)) == payloadBuffer.length) {
-                WsIo.sendFrame(this, op, payloadBuffer, payloadBuffer.length);
-                op = WsListener.OP_CONTINUATION;
-            }
-// be sure to send the final frame even if eof is detected (payload length = 0)!            
-            WsIo.sendFrame(this, op | WsListener.OP_FINAL, payloadBuffer, len >= 0 ? len : 0); //
-        } // synchronized
-    }
-
     /**
      * Closes this connection with status code 1000 (NORMAL_CLOSURE) and empty
      * reason.
@@ -290,7 +291,7 @@ public final class WsConnection extends Thread {
      * See: <b></b></p> {@link WsConnection#close(int, String)}
      */
     public void close() {
-        close("");
+        WsConnection.this.close("");
     }
 
     /**
@@ -299,7 +300,7 @@ public final class WsConnection extends Thread {
      * <b>See: </b></p> {@link WsConnection#close(int, String)}
      */
     public void close(String reason) {
-        close(WsStatus.NORMAL_CLOSURE, reason);
+        WsConnection.this.close(WsStatus.NORMAL_CLOSURE, reason);
     }
 
     Timer closeTimer;
@@ -321,17 +322,21 @@ public final class WsConnection extends Thread {
      * - a reason that is longer than 123 BYTES is truncated;<br>
      * - method blocks outgoing messages (send methods throw IOException);<br>
      * - incoming messages are available until the closing handshake completed
-     * or closing timeout expires;<br>
-     * - {@link #isOpen()} returns false.
+     * or closing timeout expires;<br> - {@link #isOpen()} returns false.
      * </p>
      *
      * @param code closing code.
      * @param reason closing reason.
      * @see WsStatus
      */
-    synchronized public void close(int code, String reason) {
+    public void close(int code, String reason) {
+        close(code, reason, null);
+    }
+
+    synchronized void close(int code, String reason, Throwable error) {
         if (status.code == WsStatus.IS_OPEN) {
-            status.remotely = false;
+            status.error = error;
+            status.remotely = !isSocketOpen();
             if (reason == null) {
                 reason = "";
             }
@@ -358,24 +363,28 @@ public final class WsConnection extends Thread {
                 closeSocket();
             }
 
-            try {
-                socket.setSoTimeout(wsp.handshakeSoTimeout);
-                WsIo.sendControlFrame(this, WsListener.OP_CLOSE, payload,
-                        code == WsStatus.NO_STATUS ? 0 : payloadLen);
-//                    status.code = code; // disable output
-//                    socket.shutdownOutput(); // not good for SSLSocket
+            if (isSocketOpen()) {
+                try {
+                    socket.setSoTimeout(wsp.handshakeSoTimeout);
+                    WsIo.sendControlFrame(this, WsListener.OP_CLOSE, payload,
+                            code == WsStatus.NO_STATUS ? 0 : payloadLen);
 // force closing socket
-                closeTimer = new Timer(true);
-                closeTimer.schedule(new TimerTask() {
-                    @Override
-                    public void run() {
-                        setName("WsClose" + getName());
-                        closeSocket();
-                    }
-                }, wsp.handshakeSoTimeout);
-            } catch (Exception e) {
+                    closeTimer = new Timer(true);
+                    closeTimer.schedule(new TimerTask() {
+                        @Override
+                        public void run() {
+                            setName("WsClose" + getName());
+                            closeSocket();
+                        }
+                    }, wsp.handshakeSoTimeout);
+                } catch (Exception e) {
+                }
             }
-            status.set(code, reason, false);
+            status.set(code, reason, status.remotely);
+            if (status.error != null) {
+                clearQueue(this);
+                callHandler(this, status.error);
+            }
         }
     }
 
@@ -412,17 +421,12 @@ public final class WsConnection extends Thread {
     // WebSocket server side connection constructor
     WsConnection(Socket s, Handler h, WsParameters wsp, boolean secure) {
         this(false, s, h, wsp);
-//        this.isClientSide = false;
-//        this.handler = h;
-//        this.isSecure = secure;
     }
 
     // WebSocket client connection constructor
     WsConnection(Socket s, Handler h, WsParameters wsp, URI uri) {
         this(true, s, h, wsp);
-//        this.isClientSide = true;
         this.requestURI = uri;
-//        this.isSecure = uri.getScheme().equals("wss");
     }
 
     @Override
@@ -446,7 +450,7 @@ public final class WsConnection extends Thread {
         if (!isClientSide) {
             closeSocket();
         }
-        connections.remove(this);
+        connections.remove(this); // remove connection from WebSocket or server
     }
 
     static void callHandler(WsConnection conn, Object arg) {
@@ -469,7 +473,7 @@ public final class WsConnection extends Thread {
                         + arg.getClass().getName());
             }
         } catch (WsError err) {
-            conn.closeDueTo(WsStatus.ABNORMAL_CLOSURE, err.getMessage(), err.getCause());
+            conn.close(WsStatus.ABNORMAL_CLOSURE, err.getMessage(), err.getCause());
         } catch (Throwable err) {
             synchronized (conn) {
                 conn.status.set(WsStatus.ABNORMAL_CLOSURE,
@@ -507,7 +511,7 @@ public final class WsConnection extends Thread {
                 }
                 callHandler(this, msg);
             } catch (InterruptedException ex) {
-                closeDueTo(WsStatus.ABNORMAL_CLOSURE, "WebSocket connection interrupted", ex);
+                close(WsStatus.ABNORMAL_CLOSURE, "WebSocket connection interrupted", ex);
                 break;
             }
         } while (messageQueue.size() > 0 || listener.isAlive());
@@ -525,16 +529,6 @@ public final class WsConnection extends Thread {
 //            connections.remove(this);
             socket.close();
         } catch (IOException ignore) {
-        }
-    }
-
-    void closeDueTo(int closeCode, String reason, Throwable err) {
-        if (status.code == WsStatus.IS_OPEN) {
-            status.error = err;
-            close(closeCode, reason);
-            if (err != null) {
-                callHandler(this, err);
-            }
         }
     }
 
@@ -567,7 +561,7 @@ public final class WsConnection extends Thread {
      */
 //    public interface OnRequest {
 
-        /*/*
+    /*/*
          * Method called during the WebSocket HTTP handshake.
          * <p>
          * On the client side, the returned headers are added to the WebSocket
@@ -585,10 +579,9 @@ public final class WsConnection extends Thread {
          * Multiple header values ​​must be separated by commas.
          * @see WsConnection#getRequest()
          * @see WsConnection#getResponse()
-         */
+     */
 //        public Map<String, String> onRequest(WsConnection conn, Map<String, String> request);
 //    };
-    
     /**
      * WebSocket connection event handler.
      * <p>

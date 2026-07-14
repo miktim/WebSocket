@@ -8,7 +8,7 @@ package org.miktim.websocket;
 /**
  * WebSocket connection status.
  * <p>
- * The class contains public properties and WebSocket predefined close codes.
+ * The class contains public properties (code, reason, remotely, wasClean, error) and WebSocket predefined close codes.
  * <br>
  * <a href="https://tools.ietf.org/html/rfc6455#section-7.4" target="_blank ">
  * - RFC6455 section-7.4;</a><br>
@@ -105,7 +105,7 @@ public final class WsStatus {
     WsStatus() {
     }
 
-    synchronized WsStatus deepClone() {
+    WsStatus deepClone() {
         WsStatus clone = new WsStatus();
         clone.code = code;
         clone.reason = reason;
@@ -115,7 +115,7 @@ public final class WsStatus {
         return clone;
     }
     
-    synchronized void set(int code, String reason, boolean remotely) {
+    void set(int code, String reason, boolean remotely) {
        this.code = code;
        this.reason = reason;
        this.remotely = remotely;

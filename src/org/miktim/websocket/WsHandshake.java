@@ -34,7 +34,7 @@ class WsHandshake {
         } catch (Throwable err) {
             conn.status.set(WsStatus.PROTOCOL_ERROR,
                     "Handshake error",
-                    conn.isClientSide());
+                    !conn.isSocketOpen());
             conn.status.error = err;
             conn.closeSocket();
             WsConnection.callHandler(conn, err); // onError

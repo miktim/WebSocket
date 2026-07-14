@@ -1,16 +1,18 @@
+5.0.7
+  - fixed: connection closing methods
 5.0.6
-  - fixed WsConnection.setHandler();
-  - fixed WsServer.isActive(), stopServer;
-  - fixed docs
+  - fixed: WsConnection.setHandler();
+  - fixed: WsServer.isActive(), stopServer;
+  - fixed: docs
 5.0.5
   - WsStatus some definitions of status codes removed;
   - WsConnection handler crash with status code 1006 (ABNORMAL_CLOSURE);
   - WsListener connection timeout with status code 1001 (GOING_AWAY)
 5.0.4
-  - fixed WsStatus; 
-  - fixed WsMessage, WsListener;
-  - fixed WsHandshake.waitHandshake;
-  - fixed WsConnection.run, waitMessage, setHandler
+  - fixed: WsStatus; 
+  - fixed: WsMessage, WsListener;
+  - fixed: WsHandshake.waitHandshake;
+  - fixed: WsConnection.run, waitMessage, setHandler
 5.0.3
   - ?final payloadBuffer added (outgoing messages)
   - call onMessage for the first data frame

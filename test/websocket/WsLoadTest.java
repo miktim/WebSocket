@@ -96,7 +96,7 @@ public class WsLoadTest {
                     try {
                         webSocket.connect(uri, this);
                     } catch (WsError ex) {
-                        ws_log(side(con) + "onClose connect error: " + ex);
+//                        ws_log(side(con) + "onClose connect error: " + ex);
                     }
             }
         };

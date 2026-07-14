@@ -52,14 +52,14 @@ class WsListener extends Thread {
                     throw new EOFException("Unexpected EOF");
                 }
                 if ((b1 & OP_EXTENSIONS) != 0) {
-                    conn.closeDueTo(WsStatus.PROTOCOL_ERROR, "Unautorized extension",
+                    conn.close(WsStatus.PROTOCOL_ERROR, "Unautorized extension",
                             new ProtocolException());
                     throw new ProtocolException();
                 }
 // client MUST mask the data, server - MUST NOT
                 maskedPayload = (b2 & MASKED_DATA) != 0;
                 if (Boolean.compare(conn.isClientSide(), maskedPayload) == 0) {
-                    conn.closeDueTo(WsStatus.PROTOCOL_ERROR, "Mask mismatch",
+                    conn.close(WsStatus.PROTOCOL_ERROR, "Mask mismatch",
                             new ProtocolException());
                 }
 
@@ -100,24 +100,24 @@ class WsListener extends Thread {
                     try {
                         WsIo.sendControlFrame(conn, OP_PING, PING_PAYLOAD, PING_PAYLOAD.length);
                     } catch (IOException ex) {
-                        conn.closeDueTo(WsStatus.ABNORMAL_CLOSURE, e.getMessage(), e);
+                        conn.close(WsStatus.ABNORMAL_CLOSURE, e.getMessage(), e);
                         break; // exit 
                     }
                 } else {
-                    conn.closeDueTo(WsStatus.GOING_AWAY, "Timeout", e);
+                    conn.close(WsStatus.GOING_AWAY, "Timeout", e);
                     break; // exit
                 }
             } catch (ProtocolException e) {
-                conn.closeDueTo(WsStatus.PROTOCOL_ERROR, e.getMessage(), e);
+                conn.close(WsStatus.PROTOCOL_ERROR, e.getMessage(), e);
                 break;
             } catch (IllegalStateException e) { // message queue overflow 
-                conn.closeDueTo(WsStatus.POLICY_VIOLATION, e.getMessage(), e);
+                conn.close(WsStatus.POLICY_VIOLATION, e.getMessage(), e);
 //                break;
             } catch (Exception e) {
-                conn.closeDueTo(WsStatus.ABNORMAL_CLOSURE, e.getMessage(), e);
+                conn.close(WsStatus.ABNORMAL_CLOSURE, e.getMessage(), e);
                 break;
             } catch (Throwable e) {
-                conn.closeDueTo(WsStatus.ABNORMAL_CLOSURE, e.getMessage(), e);
+                conn.close(WsStatus.ABNORMAL_CLOSURE, e.getMessage(), e);
                 e.printStackTrace();
                 break;
             }
@@ -170,7 +170,7 @@ class WsListener extends Thread {
         messageLength += payloadLength;
         if (conn.wsp.maxMessageLength != -1 && messageLength > conn.wsp.maxMessageLength) {
             IOException e = new IOException("Message too big");
-            conn.closeDueTo(WsStatus.MESSAGE_TOO_BIG, e.getMessage(), e);
+            conn.close(WsStatus.MESSAGE_TOO_BIG, e.getMessage(), e);
             messageStream.close();
         }
         if (messageStream.closed) {
