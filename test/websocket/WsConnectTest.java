@@ -1,6 +1,6 @@
 /*
- * WsConnectTest. MIT (c) 2025 miktim@mail.ru
- * Ws and wss WebSocket handshake tests.
+ * WsConnectTest. MIT (c) 2025-2026 miktim@mail.ru
+ * Ws and wss WebSocket creation/connect tests.
  */
 
 import java.io.File;
@@ -9,6 +9,7 @@ import static java.lang.Thread.sleep;
 import java.security.NoSuchAlgorithmException;
 import org.miktim.websocket.WebSocket;
 import org.miktim.websocket.WsConnection;
+import org.miktim.websocket.WsError;
 import org.miktim.websocket.WsMessage;
 import org.miktim.websocket.WsParameters;
 import org.miktim.websocket.WsServer;
@@ -48,7 +49,7 @@ public class WsConnectTest {
     }
 
     public static void main(String[] args) throws NoSuchAlgorithmException, InterruptedException {
-        log("\r\nWsConnectTest. " + WebSocket.VERSION);
+        log("\r\nWsConnectTest " + WebSocket.VERSION);
         
         WsConnection.Handler handler = new WsConnection.Handler() {
             @Override
@@ -73,7 +74,6 @@ public class WsConnectTest {
         WsServer server;
         WsConnection conn;
         try {
-
             log("\r\n0. Server not started");
             log("0.1 wss to ...");
             try{
@@ -146,8 +146,26 @@ public class WsConnectTest {
             delay();
             closeAll("3", webSocket);
 
+            log("\r\n4. Key file not found");
+            webSocket.setKeyFile(new File("nofile"), "password");
+            try {
+                webSocket.startSecureServer(port, handler);
+            } catch (WsError e) {
+                log(e.getCause());
+                log("Ok");
+            }
+
+            log("\r\n5. Invalid password");
+            webSocket.setKeyFile(new File("./localhost.jks"), "no password");
+            try {
+                webSocket.startSecureServer(port, handler);
+            } catch (WsError e) {
+                log(e.getCause());
+                log("Ok");
+            }
+
         } catch (Throwable ex) {
-            ex.printStackTrace();
+            ex.printStackTrace(System.err);
         }
         log("\r\nCompleted");
 //        webSocket.closeAll();

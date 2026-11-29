@@ -26,21 +26,22 @@ public class WsServer extends Thread {
     private final WsParameters wsp;
     private final ServerSocket serverSocket;
     private final WsConnection.Handler connectionHandler; // connection handler
-    List<WsServer> servers = null; // WebSocket servers list
+    private final List<WsServer> servers;// = null; // WebSocket servers list
     private final List<WsConnection> connections
             = Collections.synchronizedList(new ArrayList<WsConnection>());
 
-    WsServer(ServerSocket ss, WsConnection.Handler h, boolean secure, WsParameters wsp) {
+    WsServer(ServerSocket ss, WsConnection.Handler h, boolean secure, WsParameters wsp, List<WsServer> serverList) {
         this.serverSocket = ss;
         this.connectionHandler = h;
         this.isSecure = secure;
         this.wsp = wsp;
+        this.servers = serverList;
     }
 
     /**
      * Waiting for the server to be ready to accept connections.
      *
-     * @return this server
+     * @return this server or null if timeout is over
      * @since 5.0
      */
     public WsServer ready() {
@@ -52,7 +53,7 @@ public class WsServer extends Thread {
                 }
             }
         }
-        return this;
+        return (serverStatus == WsStatus.IS_INACTIVE) ? null : this;
     }
 
     /**
@@ -161,7 +162,12 @@ public class WsServer extends Thread {
         } catch (IOException ignore) {
         }
     }
-
+    
+    WsServer launch() {
+        start();
+        return this;
+    }
+    
     @Override
     public void start() {
         servers.add(this); // add to the list of WebSocket servers
@@ -195,9 +201,9 @@ public class WsServer extends Thread {
                 }
                 socket.setSoTimeout(wsp.handshakeSoTimeout);
                 WsConnection conn
-                        = new WsConnection(socket, connectionHandler, wsp, isSecure);
-// set a link to the server's connection list
-                conn.connections = this.connections;
+                        = new WsConnection(socket, connectionHandler, wsp, isSecure,
+// set a backlink to the server's connection list
+                                 this.connections);
                 conn.start(); // start connection Thread
             }
         } catch (Throwable err) {
@@ -214,7 +220,7 @@ public class WsServer extends Thread {
             }
         } catch (Throwable err) {
             serverError = err;
-            err.printStackTrace();
+            err.printStackTrace(System.err);
         }
 
     }

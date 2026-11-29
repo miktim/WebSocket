@@ -57,7 +57,7 @@ public class WssBasicTest {
     }
 
     public static void main(String[] args) {
-        log("\r\nWsBasicTest. " + WebSocket.VERSION);
+        log("\r\nWsBasicTest " + WebSocket.VERSION);
         log("");
         handler = new WsServer.Handler() {
             @Override
@@ -97,7 +97,7 @@ public class WssBasicTest {
 
             @Override
             public void onError(WsConnection conn, Throwable e) {
-                e.printStackTrace();
+                e.printStackTrace(System.err);
                 logSide(conn, e.toString());
             }
 
@@ -141,7 +141,7 @@ public class WssBasicTest {
 
         } catch (Throwable e) {
             logTest(testId, "?", e.toString());
-            e.printStackTrace();
+            e.printStackTrace(System.err);
         }
         log("\n\rCompleted.");
 

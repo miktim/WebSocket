@@ -19,22 +19,24 @@ import java.util.ArrayDeque;
  */
 public class WsMessage extends InputStream {
 
-    final ArrayDeque<byte[]> payloads = new ArrayDeque<byte[]>(); // Queue?
-    volatile long available = 0;
-    boolean isText;
+    boolean isText = false;
+    final ArrayDeque<byte[]> payloads = new ArrayDeque<byte[]>(); //
+//    long available = 0;
+    boolean complete = false; // the final data frame has been received 
+    boolean closed = false; // stream is closed
 
     byte[] payload = new byte[0]; // current payload
     int off = 0; // offset in the current payload
-    boolean eof = false;
-    boolean closed = false; // stream is closed
 
     WsMessage(boolean isText) {
-        super();
         this.isText = isText;
     }
-    WsMessage() { // end of message queue. See WsListener.run, WsConnection.waitMessage
-        available = -1;
+
+// Pseudo message. Indicator of the end of a message queue. 
+    WsMessage() {
+        this.closed = true;
     }
+
     /**
      * Returns true if the message is UTF-8 encoded text, otherwise it is binary
      * data.
@@ -42,56 +44,61 @@ public class WsMessage extends InputStream {
     public boolean isText() {
         return isText;
     }
-/*
+
+    /*
     @Override
     public int available() {
         return (int) Math.min(available + payload.length - off, Integer.MAX_VALUE);
     }
-*/
+     */
+
     @Override
     public int read() throws IOException {
-        while (!eof) {
+        do {
             if (off < payload.length) {
                 return ((int) payload[off++]) & 0xFF;
             }
-            getPayload();
-        }
-        checkClosed();
+        } while (poolPayload());
         return -1; // end of message
     }
 
-    private void getPayload() throws IOException {
+    private boolean poolPayload() throws IOException {
         synchronized (payloads) {
-            if (!eof) {
-                while ((payload = payloads.poll()) == null) {
-                    try {
-                        payloads.wait();
-                    } catch (InterruptedException ignored) {
-                    }
+            while ((payloads.size()) == 0 && !complete) {
+                if (closed) {
+                    throw new IOException("Message stream closed");
                 }
-                available -= payload.length;
-            } else {
-                payload = new byte[0];
+                try {
+                    payloads.wait();
+                } catch (InterruptedException e) {
+//                    close();
+                }
             }
+
+            if (payloads.size() > 0) {
+                payload = payloads.poll();
+                off = 0;
+                return true;
+            }
+            return false;
         }
-        off = 0;
-        eof = payload.length == 0;
-        checkClosed();
     }
 
-    void putPayload(byte[] buf) {
+    void addPayload(byte[] bytes, boolean finalFrame) {
         synchronized (payloads) {
-            if (!closed) {
-                payloads.add(buf);
-                available += buf.length;
+            if ((!finalFrame && bytes.length == 0) || closed || complete) {
+                return;
             }
+            payloads.add(bytes);
+//            available += bytes.length;
+            complete = finalFrame;
             payloads.notifyAll();
         }
     }
 
     /**
-     * Closes the WebSocket message input stream and 
-     * releases any resources associated with the stream.
+     * Closes the WebSocket message input stream and releases any resources
+     * associated with the stream.
      * <br>
      * Once the stream is closed, attempts to read will throw an IOException.
      */
@@ -100,30 +107,23 @@ public class WsMessage extends InputStream {
         synchronized (payloads) {
             closed = true;
             payloads.clear();
-            available = 0;
-            eof = true;
-            payloads.add(new byte[0]);
+            off = payload.length;
+//            available = 0;
             payloads.notifyAll();
-        }
-    }
-
-    private void checkClosed() throws IOException {
-        if (closed) {
-            throw new IOException("WebSocket stream closed");
         }
     }
 
     ByteArrayOutputStream toByteOutStream() throws IOException {
         ByteArrayOutputStream bos = new ByteArrayOutputStream();
-        while (!eof) {
-            getPayload();
+        bos.write(payload, off, payload.length - off);
+        while (poolPayload()) {
             bos.write(payload);
         }
         return bos;
     }
 
     /**
-     * Reads the contents of the message as a string.
+     * Reads the REST of the message input stream as a string.
      *
      * @return WebSocket message as a String.
      * @throws WsError on any exception
@@ -140,7 +140,7 @@ public class WsMessage extends InputStream {
     }
 
     /**
-     * Reads the contents of the message as an array of bytes.
+     * Reads the REST of the message input stream as an array of bytes.
      *
      * @return WebSocket message as an array of bytes.
      * @throws WsError on any exception
@@ -152,5 +152,5 @@ public class WsMessage extends InputStream {
             throw new WsError("asByteArray error", th);
         }
     }
-    
+
 }

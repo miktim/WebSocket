@@ -1,6 +1,9 @@
 /*
  * WebSocket. MIT (c) 2020-2026 miktim@mail.ru
- * Creator of WebSocket servers and client connections.
+ * Factory of WebSocket servers and client connections.
+ * Java SE 1.6/Android 4 (API 14)+
+ *
+ * Thanks to GitVerse for the helpful tips.
  */
 package org.miktim.websocket;
 
@@ -41,7 +44,7 @@ public class WebSocket {
     /**
      * Current package version {@value VERSION}.
      */
-    public static final String VERSION = "5.0.7";
+    public static final String VERSION = "5.0.8";
 
     private InetAddress interfaceAddress = null;
     private final List<WsConnection> connections = Collections.synchronizedList(new ArrayList<WsConnection>());
@@ -62,14 +65,14 @@ public class WebSocket {
      * @throws WsError with cause {@link IOException} if no such interface.
      */
     public WebSocket(InetAddress intfAddr) {
-//            throws IOException {
+//            throws SocketException {
         try {
             if(intfAddr != null &&
                 NetworkInterface.getByInetAddress(intfAddr) == null)
                     throw new SocketException("Not an interface");
             interfaceAddress = intfAddr;
-        } catch (Throwable th) {
-            throw new WsError("Not an interface", th);
+        } catch (SocketException ex) {
+            throw new WsError("Socket exception", ex);
         }
     }
 
@@ -277,11 +280,9 @@ public class WebSocket {
             WsParameters wsp, boolean isSecure) {
 //            throws IOException, GeneralSecurityException {
         try {
-            WsServer server = createServer(port, handler, wsp, isSecure);
-            server.start();
-            return server;
-        } catch(Throwable th) {
-            throw new WsError("Server creation error", th);
+            return createServer(port, handler, wsp, isSecure).launch();
+        } catch(Exception ex) {
+            throw new WsError("Server creation error", ex);
         }
     }
 
@@ -319,8 +320,8 @@ public class WebSocket {
 
         serverSocket.setSoTimeout(0);
         WsServer server
-                = new WsServer(serverSocket, handler, isSecure, wsp);
-        server.servers = this.servers; // set backlink to the WebSocket server list
+                = new WsServer(serverSocket, handler, isSecure, wsp, this.servers);
+//        server.servers = this.servers; // set backlink to the WebSocket server list
         return server;
     }
 
@@ -366,11 +367,9 @@ public class WebSocket {
             String uri, WsConnection.Handler handler, WsParameters wsp) {
 //            throws URISyntaxException, GeneralSecurityException, IOException {
         try {
-            WsConnection conn = createConnection(uri, handler, wsp);
-            conn.start();
-            return conn;
-        } catch (Throwable th) {
-            throw new WsError("Connection creation error", th);
+            return createConnection(uri, handler, wsp).launch();
+        } catch (Exception ex) {
+            throw new WsError("Connection creation error", ex);
         }
     }
 
@@ -418,8 +417,8 @@ public class WebSocket {
                 new InetSocketAddress(
                         requestURI.getHost(), port), wsp.handshakeSoTimeout);
 
-        WsConnection conn = new WsConnection(socket, handler, wsp, requestURI);
-        conn.connections = this.connections; // set backlink to the connections list
+        WsConnection conn = new WsConnection(socket, handler, wsp, requestURI, this.connections);
+//        conn.connections = this.connections; // set backlink to the connections list
         return conn;
     }
 
@@ -442,9 +441,11 @@ public class WebSocket {
                 KeyManagerFactory.getDefaultAlgorithm()); // java:"SunX509", android:"PKIX"
         ks = KeyStore.getInstance(KeyStore.getDefaultType()); // "JKS", "BKS"
         FileInputStream ksFis = new FileInputStream(ksFile);
-        ks.load(ksFis, passphrase); // store password
+        try {
+            ks.load(ksFis, passphrase); // store password
+            kmf.init(ks, passphrase); // key password
+        } catch (Exception ignore) { };
         ksFis.close();
-        kmf.init(ks, passphrase); // key password
 
         if (isClient) {
             TrustManagerFactory tmf = TrustManagerFactory.getInstance(

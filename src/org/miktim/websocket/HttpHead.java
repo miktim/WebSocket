@@ -5,12 +5,12 @@
  *  - the header names are case-insensitive;
  *  - multiple header values are stored in a comma separated string
  * 
- * 2026-01
- * - fixed tiString() method
+ * 2026-01:
+ * - fixed toString() method
  * 2025-11:
  * - setStartLine, getStartLine methods added
  * - fixed excepion's messages
- * - fuxes join
+ * - fixed join
  * 2023-10:
  * - functions join, getValues, setValues added
  *

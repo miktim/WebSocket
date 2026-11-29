@@ -135,7 +135,7 @@ public final class WsConnection extends Thread {
      * @return clone of the connection status
      */
     synchronized public WsStatus getStatus() {
-        return status.deepClone();
+        return status.shallowClone();
     }
 
     /**
@@ -401,34 +401,36 @@ public final class WsConnection extends Thread {
                     wait(wsp.getHandshakeSoTimeout());
                 } catch (InterruptedException ex) {
                 }
-                if (status.code == WsStatus.IS_INACTIVE) {
-                    return null;
-                }
             }
         }
-        return this;
+        return (status.code == WsStatus.IS_INACTIVE) ? null : this;
     }
 
-    private WsConnection(boolean side, Socket s, Handler h, WsParameters wsp) {
+    private WsConnection(boolean side, Socket s, Handler h, WsParameters wsp, List<WsConnection> connList) {
         socket = s;
         handler = h;
         this.wsp = wsp;
         isSecure = (s instanceof SSLSocket);
         isClientSide = side;
-//        payloadBuffer = new byte[wsp.payloadBufferLength];
+        connections = connList;
     }
 
     // WebSocket server side connection constructor
-    WsConnection(Socket s, Handler h, WsParameters wsp, boolean secure) {
-        this(false, s, h, wsp);
+    WsConnection(Socket s, Handler h, WsParameters wsp, boolean secure, List<WsConnection> connList) {
+        this(false, s, h, wsp, connList);
     }
 
     // WebSocket client connection constructor
-    WsConnection(Socket s, Handler h, WsParameters wsp, URI uri) {
-        this(true, s, h, wsp);
+    WsConnection(Socket s, Handler h, WsParameters wsp, URI uri, List<WsConnection> connList) {
+        this(true, s, h, wsp, connList);
         this.requestURI = uri;
     }
-
+    
+    WsConnection launch() {
+        start();
+        return this;
+    }
+    
     @Override
     public void start() {
         connections.add(this);
@@ -486,7 +488,7 @@ public final class WsConnection extends Thread {
             if (!handlerName.equals("onError")) {
                 callHandler(conn, err);
             }
-            err.printStackTrace();
+            err.printStackTrace(System.err);
         }
     }
 
@@ -506,7 +508,7 @@ public final class WsConnection extends Thread {
         do {
             try {
                 WsMessage msg = messageQueue.take();
-                if (msg.available < 0) {
+                if (msg.closed) {
                     break;
                 }
                 callHandler(this, msg);
@@ -526,7 +528,6 @@ public final class WsConnection extends Thread {
             return;
         }
         try {
-//            connections.remove(this);
             socket.close();
         } catch (IOException ignore) {
         }

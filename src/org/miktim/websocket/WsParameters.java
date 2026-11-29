@@ -1,6 +1,6 @@
 /*
  * WsParameters. MIT (c) 2020-2025 miktim@mail.ru
- * WebSocket connection parameters.
+ * WebSocket connection creation parameters and runtime parameters.
  * Created: 2021-01-29
  */
 package org.miktim.websocket;
@@ -14,9 +14,6 @@ import javax.net.ssl.SSLParameters;
  * WebSocket connection parameters.
  */
 public class WsParameters {
-
-//    public static final int MIN_PAYLOAD_BUFFER_LENGTH = 125;
-//    public static final int MIN_INCOMING_MESSAGE_LENGTH = 125;
 
     String[] subProtocols = null; // WebSocket subprotocol[s] in preferred order
     int handshakeSoTimeout = 2000; // millis, TLS and WebSocket open/close handshake timeout
@@ -37,36 +34,37 @@ public class WsParameters {
             sslParameters = sslContext.getDefaultSSLParameters();
             sslParameters.setNeedClientAuth(false);
         } catch (NoSuchAlgorithmException e) {
-            e.printStackTrace();
+            throw new WsError("No such algorithm", e);
+//            e.printStackTrace();
         }
     }
 
     // deep clone
     synchronized WsParameters deepClone() {
-        WsParameters clon = new WsParameters();
-        clon.subProtocols = cloneArray(subProtocols);
-        clon.handshakeSoTimeout = handshakeSoTimeout;
-        clon.connectionSoTimeout = connectionSoTimeout;
-        clon.pingEnabled = pingEnabled;
-        clon.payloadBufferLength = payloadBufferLength;
-        clon.backlog = backlog;
-        clon.maxMessageLength = maxMessageLength;
-        clon.maxMessages = maxMessages;
+        WsParameters clone = new WsParameters();
+        clone.subProtocols = cloneArray(subProtocols);
+        clone.handshakeSoTimeout = handshakeSoTimeout;
+        clone.connectionSoTimeout = connectionSoTimeout;
+        clone.pingEnabled = pingEnabled;
+        clone.payloadBufferLength = payloadBufferLength;
+        clone.backlog = backlog;
+        clone.maxMessageLength = maxMessageLength;
+        clone.maxMessages = maxMessages;
         SSLParameters sslp = sslParameters;
         if (sslp != null) {
 // Android API 16
-            clon.sslParameters.setCipherSuites(cloneArray(sslp.getCipherSuites()));
-            clon.sslParameters.setProtocols(cloneArray(sslp.getProtocols()));
-            clon.sslParameters.setNeedClientAuth(sslp.getNeedClientAuth());
-            clon.sslParameters.setWantClientAuth(sslp.getWantClientAuth());
-// TODO: downgrade Android API 24 to API 16
+            clone.sslParameters.setCipherSuites(cloneArray(sslp.getCipherSuites()));
+            clone.sslParameters.setProtocols(cloneArray(sslp.getProtocols()));
+            clone.sslParameters.setNeedClientAuth(sslp.getNeedClientAuth());
+            clone.sslParameters.setWantClientAuth(sslp.getWantClientAuth());
 
+// TODO: downgrade Android API 24 to API 16
 //            sslParameters.setAlgorithmConstraints(sslp.getAlgorithmConstraints());
 //            sslParameters.setEndpointIdentificationAlgorithm(
 //                    sslp.getEndpointIdentificationAlgorithm());
         }
 
-        return clon;
+        return clone;
     }
 
     static <T> T[] cloneArray(T[] array) {

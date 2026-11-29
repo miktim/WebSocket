@@ -58,7 +58,8 @@ class WsListener extends Thread {
                 }
 // client MUST mask the data, server - MUST NOT
                 maskedPayload = (b2 & MASKED_DATA) != 0;
-                if (Boolean.compare(conn.isClientSide(), maskedPayload) == 0) {
+//                if (Boolean.compare(conn.isClientSide(), maskedPayload) == 0) {
+                if (conn.isClientSide() == maskedPayload) {
                     conn.close(WsStatus.PROTOCOL_ERROR, "Mask mismatch",
                             new ProtocolException());
                 }
@@ -72,6 +73,9 @@ class WsListener extends Thread {
                     case OP_BINARY_FINAL:
                     case OP_TEXT_FINAL:
                         if (messageStream == null) {
+                            messageLength = 0L;
+                            messageStream = new WsMessage((b1 & OP_TEXT) > 0);
+                            conn.messageQueue.add(messageStream);
                             dataFrame(b1);
                             break;
                         }
@@ -112,23 +116,26 @@ class WsListener extends Thread {
                 break;
             } catch (IllegalStateException e) { // message queue overflow 
                 conn.close(WsStatus.POLICY_VIOLATION, e.getMessage(), e);
-//                break;
+                break;
             } catch (Exception e) {
                 conn.close(WsStatus.ABNORMAL_CLOSURE, e.getMessage(), e);
                 break;
             } catch (Throwable e) {
                 conn.close(WsStatus.ABNORMAL_CLOSURE, e.getMessage(), e);
-                e.printStackTrace();
+                e.printStackTrace(System.err);
+//                WebSocket.stackTrace(e);
                 break;
             }
         }
 // leave listener  
         conn.cancelCloseTimer();
         if (messageStream != null) {
-            messageStream.close(); // incomplete message
+// close incomplete message            
+            messageStream.close(); 
         }
         if (conn.messageQueue.remainingCapacity() > 0) {
-            conn.messageQueue.add(new WsMessage());
+// stop waiting for messages
+            conn.messageQueue.add(new WsMessage()); 
         }
     }
 
@@ -161,12 +168,7 @@ class WsListener extends Thread {
         }
     }
 
-    boolean dataFrame(int opData) throws IOException, IllegalStateException {
-        if (messageStream == null) {
-            messageStream = new WsMessage((opData & OP_TEXT) > 0);
-            messageLength = 0L;
-            conn.messageQueue.add(messageStream);
-        }
+    void dataFrame(int opData) throws IOException, IllegalStateException {
         messageLength += payloadLength;
         if (conn.wsp.maxMessageLength != -1 && messageLength > conn.wsp.maxMessageLength) {
             IOException e = new IOException("Message too big");
@@ -175,17 +177,13 @@ class WsListener extends Thread {
         }
         if (messageStream.closed) {
             skipPayload();
-            return false;
+            return;
         }
-        byte[] payload = readPayload();
-        if (payload.length > 0) {
-            messageStream.putPayload(payload);
-        }
-        if ((opData & OP_FINAL) != 0) {
-            messageStream.putPayload(EMPTY_PAYLOAD); // eof
+        boolean finalFrame = (opData & OP_FINAL) != 0;
+        messageStream.addPayload(readPayload(), finalFrame);
+        if (finalFrame) {
             messageStream = null;
         }
-        return true;
     }
 
     byte[] readPayload() throws IOException {
@@ -202,7 +200,7 @@ class WsListener extends Thread {
         return framePayload;
     }
 
-    boolean controlFrame(int b1) throws IOException {
+    void controlFrame(int b1) throws IOException {
         if (payloadLength > 125L) {
             throw new ProtocolException("Payload too big");
         }
@@ -214,7 +212,7 @@ class WsListener extends Thread {
                 if (pingFrameSent
                         && Arrays.equals(framePayload, PING_PAYLOAD)) {
                     pingFrameSent = false;
-                    return true;
+                    return;
                 } else {
                     throw new ProtocolException("Unexpected pong");
                 }
@@ -223,7 +221,7 @@ class WsListener extends Thread {
                 if (conn.isOpen()) {
                     WsIo.sendControlFrame(conn, OP_PONG, framePayload, framePayload.length);
                 }
-                return true;
+                return;
             case OP_CLOSE:  // close handshake
                 synchronized (conn) {
                     if (conn.status.code == WsStatus.IS_OPEN) {
@@ -245,16 +243,19 @@ class WsListener extends Thread {
                     }
                     conn.status.wasClean = true;
                 } // synchronized
-                return true;
+                return;
             default:
                 throw new ProtocolException("Unsupported opcode");
         }
-
     }
 
     void skipPayload() throws IOException {
         while (payloadLength > 0) {
-            payloadLength -= conn.inStream.skip(payloadLength);
+            long n = conn.inStream.skip(payloadLength);
+            if (n < 0) {
+                throw new EOFException("unexpected EOF");
+            }
+            payloadLength -= n;
         }
     }
 

@@ -31,7 +31,7 @@ Overview:
     The creator of WebSocket servers and client-side connections.
 
     Constant:
-      static final String VERSION = "5.0.7";
+      static final String VERSION = "5.0.8";
 
     Constructors:
       WebSocket();

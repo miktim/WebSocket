@@ -86,7 +86,7 @@ public class WsLoadTest {
             @Override
             public void onError(WsConnection con, Throwable e) {
 //                    ws_log(side(con) + "onError: " + e );
-//                e.printStackTrace();
+//                webSocket.stackTrace(e);
             }
 
             @Override

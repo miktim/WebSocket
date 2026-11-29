@@ -1,3 +1,8 @@
+5.0.8
+  - fixed: WebSocket: catching an Exception instead of Throwable;
+  - fixed: WsServer, WsConnection constructors: a backlink to the lists as an argument 
+  - fixed: WsListener.skipPayload(), WsMessage;
+  - replaced: WssClientTest
 5.0.7
   - fixed: connection closing methods
 5.0.6

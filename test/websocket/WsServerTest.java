@@ -140,7 +140,7 @@ public class WsServerTest implements WsConnection.Handler{
                 con.close(WsStatus.UNSUPPORTED_DATA, "Unexpected binary");
             }
         } catch (IOException e) {
-            ws_log(String.format("[%s] server side onMessage send error: %s",
+            ws_log(String.format("[%s] server side onMessage error: %s",
                     testId, e));
         }
     }

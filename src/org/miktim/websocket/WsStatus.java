@@ -105,7 +105,7 @@ public final class WsStatus {
     WsStatus() {
     }
 
-    WsStatus deepClone() {
+    WsStatus shallowClone() {
         WsStatus clone = new WsStatus();
         clone.code = code;
         clone.reason = reason;
@@ -129,7 +129,6 @@ public final class WsStatus {
         return String.format("WsStatus(%d,\"%s\",%s,%s%s)",
                  code, reason, (wasClean ? "clean" : "dirty"),
                  (remotely ? "remotely" : "locally"),
-//                 (error != null ? ",error" : "")
                  (error != null ? "," + error.getClass().getName() : "")
         );
     }

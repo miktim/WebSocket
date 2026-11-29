@@ -78,6 +78,9 @@ public class WsStressTest {
                     } else if (subp.equals("5") && !conn.isClientSide()) {
 // RuntimeException in the handler
                         throw new NullPointerException("onOpen");
+                    } else if (subp.equals("6") && !conn.isClientSide()) {
+// Closing message stream
+                        conn.send(new byte[conn.getParameters().getPayloadBufferLength() * 3 - 3 ]);
                     }
                 } catch (WsError err) {
                 }    
@@ -113,6 +116,13 @@ public class WsStressTest {
                         if (conn.isOpen()) {
                             conn.send(msg, msg.isText());
                         }
+                    } else if (subp.equals("6")) {
+// test closing message stream                        
+                        msg.close();
+//                        if(conn.isClientSide()) {
+                            conn.send(new byte[512]);
+                            conn.close();
+//                        }
                     }
                 } catch (InterruptedException ignore) {
                 } catch (IOException e) {
@@ -214,8 +224,14 @@ public class WsStressTest {
             joinAll(webSocket);
             testResult(conn, 1006);
 
-            ws_log("\r\n6. Attempt to crash server (1011):");
+            ws_log("\r\n6. Closing message stream (1000)" );
             wsp.setSubProtocols(new String[] {"6"});
+            conn = webSocket.connect(ADDRESS, handler, wsp);
+            joinAll(webSocket);
+            testResult(conn, 1000);
+
+            ws_log("\r\n7. Attempt to crash server (1011):");
+            wsp.setSubProtocols(new String[] {"7"});
             conn = webSocket.connect(ADDRESS, handler, wsp)
                     .ready();
             wsServer.getServerSocket().close();
@@ -226,7 +242,7 @@ public class WsStressTest {
 
         } catch (Throwable e) {
             ws_log("Unexpected: " + e + "\r\n");
-            e.printStackTrace();
+            e.printStackTrace(System.err);
         }
     }
 
