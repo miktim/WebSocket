@@ -35,7 +35,8 @@ public class WssClientTest {
             }
             byte[] randomBytes(int len) {
                 byte[] bytes = new byte[len];
-                for(byte b : bytes) b = (byte)(Math.random()*255);
+                for(int i = 0; i < len; i++) 
+                    bytes[i] = (byte)(Math.random()*255);
                 return bytes;
             }
             @Override
@@ -110,6 +111,7 @@ public class WssClientTest {
             WsParameters wsp = (new WsParameters())
                     .setPayloadBufferLength(1024)
                     .setConnectionSoTimeout(1000, true);
+            wsp.getSSLParameters().setProtocols(new String[] {"TLSv1.2"});
             webSocket.connect(serverUri, handler, wsp);
         } catch (WsError err) {
             log("Connection creation error: " + err.getCause());

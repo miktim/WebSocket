@@ -1,10 +1,12 @@
 /*
- * HttpHead. Read/write/store HTTP message head. MIT (c) 2020-2026 miktim@mail.ru
- *
+ * HttpHead. Read/write/store HTTP/1.1 message head. MIT (c) 2020-2026 miktim@mail.ru
+ * See RFC 9112.
+ * Thanks to GitVerse for the helpful tips.
  * Notes:
  *  - the header names are case-insensitive;
  *  - multiple header values are stored in a comma separated string
- * 
+ * 2026-12:
+ * - the header line buffer size has been increased to 4K.
  * 2026-01:
  * - fixed toString() method
  * 2025-11:
@@ -27,7 +29,8 @@ import java.util.Map;
 import java.util.TreeMap;
 
 class HttpHead extends TreeMap<String, String> {
-
+    
+    static final int MAX_LINE_LENGTH = 4096; // 4K octets
     private String startLine = "";
 
 // Antonym of Java String.split method
@@ -63,8 +66,8 @@ class HttpHead extends TreeMap<String, String> {
         put(header, value.trim());
         return this;
     }
-// Create header or add comma separated value
-    public HttpHead add(String header, String value) {
+// Create header or add comma separated header value
+    public HttpHead addValue(String header, String value) {
         String val = get(header);
         if (val == null || val.trim().isEmpty()) {
             put(header, value.trim());
@@ -102,7 +105,7 @@ class HttpHead extends TreeMap<String, String> {
     }
 
     String readHeaderLine(InputStream is) throws IOException {
-        byte[] bb = new byte[1024];
+        byte[] bb = new byte[MAX_LINE_LENGTH];
         int i = 0;
         int b = is.read();
         while (b != '\n' && b != -1 ) {
@@ -110,16 +113,16 @@ class HttpHead extends TreeMap<String, String> {
             b = is.read();
         }
 
-        if (b == '\n' && bb[i - 1] == '\r') {
-            return new String(bb, 0, i - 1); // header line MUST ended CRLF
+        if (b == '\n' && bb[i - 1] == '\r') { // header line MUST ended CRLF
+            return new String(bb, 0, i - 1, "US-ASCII");
         }
         throw new ProtocolException("Invalid HTTP header");
     }
 
     public HttpHead read(InputStream is) throws IOException {
-        String line = readHeaderLine(is);
-        String[] parts = line.split(" ");
-        if (!(parts.length > 2
+        String line = readHeaderLine(is);//.replaceAll("\\s+", " ");
+        String[] parts = line.split(" ", 3);
+        if (!(parts.length == 3
                 && (parts[0].startsWith("HTTP/") || parts[2].startsWith("HTTP/")))) {
             throw new ProtocolException("Invalid HTTP header");
         }
@@ -135,7 +138,7 @@ class HttpHead extends TreeMap<String, String> {
                 continue;
             }
             key = line.substring(0, line.indexOf(":"));
-            add(key, line.substring(key.length() + 1).trim());
+            addValue(key, line.substring(key.length() + 1).trim());
         }
         return this;
     }

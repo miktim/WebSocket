@@ -1,3 +1,6 @@
+5.0.9
+  - HttpHead: line buffer increased to 4K;
+  - fixed: WssClientTest 
 5.0.8
   - fixed: WebSocket: catching an Exception instead of Throwable;
   - fixed: WsServer, WsConnection constructors: a backlink to the lists as an argument 

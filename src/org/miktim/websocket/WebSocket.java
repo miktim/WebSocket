@@ -44,7 +44,7 @@ public class WebSocket {
     /**
      * Current package version {@value VERSION}.
      */
-    public static final String VERSION = "5.0.8";
+    public static final String VERSION = "5.0.9";
 
     private InetAddress interfaceAddress = null;
     private final List<WsConnection> connections = Collections.synchronizedList(new ArrayList<WsConnection>());
@@ -444,7 +444,7 @@ public class WebSocket {
         try {
             ks.load(ksFis, passphrase); // store password
             kmf.init(ks, passphrase); // key password
-        } catch (Exception ignore) { };
+        } catch (Exception e) { }
         ksFis.close();
 
         if (isClient) {
